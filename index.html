@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Termux Voice Bar — વોઇસથી ફાઇલ ગોતો</title>
+  <meta name="theme-color" content="#000000" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Termux Voice" />
+  <link id="pwaIconLink" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23000000'/%3E%3Crect x='24' y='24' width='464' height='464' rx='92' fill='none' stroke='%2322c55e' stroke-width='20'/%3E%3Ctext x='86' y='310' fill='%2322c55e' font-family='monospace' font-size='210' font-weight='bold'%3E%3E_%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23000000'/%3E%3Crect x='24' y='24' width='464' height='464' rx='92' fill='none' stroke='%2322c55e' stroke-width='20'/%3E%3Ctext x='86' y='310' fill='%2322c55e' font-family='monospace' font-size='210' font-weight='bold'%3E%3E_%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #070a0d;
+      --bg-bar: #000000;
+      --bg-card: #10151c;
+      --border-subtle: #1f2937;
+      --termux-green: #22c55e;
+      --termux-green-glow: rgba(34, 197, 94, 0.28);
+      --termux-cyan: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-page);
+      color: #e5e7eb;
+      font-family: 'Inter', 'Noto Sans Gujarati', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-mono-termux {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Termux Black Command Bar */
+    .termux-black-bar {
+      background: #000000;
+      border: 1.5px solid #26303d;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .termux-black-bar:focus-within {
+      border-color: var(--termux-green);
+      box-shadow: 0 0 0 3px var(--termux-green-glow), 0 12px 32px rgba(0, 0, 0, 0.75);
+    }
+
+    .termux-black-bar.listening {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.28), 0 12px 32px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Mic Pulse Animation */
+    @keyframes micPulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+      70% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+
+    .mic-active {
+      background-color: #ef4444 !important;
+      color: #ffffff !important;
+      animation: micPulse 1.3s infinite;
+    }
+
+    /* Blinking cursor */
+    @keyframes blink {
+      0%, 50% { opacity: 1; }
+      51%, 100% { opacity: 0; }
+    }
+    .cursor-blink {
+      animation: blink 1s step-end infinite;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d12;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #273244;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4b63;
+    }
+
+    /* Toast slide-up */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-visible {
+      animation: toastIn 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <div class="max-w-3xl mx-auto px-3 sm:px-5 pt-4 pb-10 flex flex-col gap-4">
+
+    <!-- Compact Top Status Header -->
+    <header class="flex items-center justify-between gap-2 flex-wrap">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-black border border-emerald-500/40 flex items-center justify-center shadow-lg shadow-emerald-950/40">
+          <span class="font-mono-termux text-emerald-400 font-bold text-base">&gt;_</span>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-white leading-tight tracking-tight">Termux Voice Bar</h1>
+          <p class="text-xs text-slate-400 leading-tight">માઇકથી બોલો → કમાન્ડ બને → OK થી ફાઇલ મળે</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Language selector -->
+        <select id="langSelect" aria-label="Voice Language" class="bg-[#10151c] text-xs text-slate-200 border border-slate-700/80 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500 cursor-pointer">
+          <option value="gu-IN" selected>ગુજરાતી (GU)</option>
+          <option value="hi-IN">हिन्दी (HI)</option>
+          <option value="en-US">English (EN)</option>
+        </select>
+
+        <!-- PWA Install / Home Screen button -->
+        <button id="installPwaBtn" type="button" class="inline-flex items-center gap-1.5 bg-emerald-500/15 hover:bg-emerald-500 hover:text-black active:scale-95 text-xs font-semibold text-emerald-300 border border-emerald-500/40 rounded-lg px-2.5 py-1.5 cursor-pointer transition">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span id="installBtnText">Install App</span>
+        </button>
+
+        <!-- Mount real folder button -->
+        <label for="folderPicker" class="inline-flex items-center gap-1.5 bg-[#10151c] hover:bg-[#17202b] active:scale-95 text-xs font-medium text-emerald-300 border border-emerald-500/35 rounded-lg px-2.5 py-1.5 cursor-pointer transition">
+          <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+          <span id="mountBtnLabel">ફોલ્ડર જોડો</span>
+        </label>
+        <input id="folderPicker" type="file" webkitdirectory directory multiple class="hidden" />
+      </div>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- MAIN TERMUX BLACK STRIP + MIC BUTTON + OK BUTTON          -->
+    <!-- ========================================================= -->
+    <section aria-label="Termux Voice Command Bar" class="flex flex-col gap-2.5">
+      <div id="termuxBar" class="termux-black-bar rounded-2xl p-2 sm:p-2.5 flex items-center gap-2">
+        <!-- Left Terminal Prompt + Black Input Strip -->
+        <div class="flex-1 min-w-0 flex items-center gap-2 pl-2">
+          <span class="font-mono-termux text-emerald-400 font-bold text-sm sm:text-base select-none shrink-0">~ $</span>
+          <input
+            id="commandInput"
+            type="text"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="માઇક દબાવીને બોલો અથવા કમાન્ડ લખો..."
+            class="w-full bg-transparent text-emerald-300 placeholder-slate-500 font-mono-termux text-sm sm:text-base focus:outline-none py-2"
+          />
+          <button
+            id="clearInputBtn"
+            type="button"
+            title="સાફ કરો"
+            class="hidden text-slate-500 hover:text-slate-200 p-1 rounded-md transition shrink-0"
+          >
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Mic Button (Right next to the black strip) -->
+        <button
+          id="micBtn"
+          type="button"
+          title="માઇકથી બોલો"
+          aria-label="માઇકથી બોલો"
+          class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-400 flex items-center justify-center shrink-0 transition active:scale-95"
+        >
+          <i id="micIcon" data-lucide="mic" class="w-5 h-5"></i>
+        </button>
+
+        <!-- OK / Execute Button -->
+        <button
+          id="okBtn"
+          type="button"
+          title="કમાન્ડ ચલાવો (OK)"
+          class="h-11 sm:h-12 px-4 sm:px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-black font-bold text-sm sm:text-base tracking-wide flex items-center justify-center gap-1.5 shrink-0 transition shadow-md shadow-emerald-950/50"
+        >
+          <span>OK</span>
+          <i data-lucide="corner-down-left" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Live Voice Transcript & Copy Bar -->
+      <div class="flex items-center justify-between gap-2 px-1 flex-wrap text-xs">
+        <div id="voiceStatusLine" class="flex items-center gap-1.5 text-slate-400 min-w-0">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="statusText" class="truncate">તૈયાર છે • માઇક દબાવો અને ગુજરાતીમાં બોલો</span>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="copyCmdBtn"
+            type="button"
+            class="inline-flex items-center gap-1 text-slate-400 hover:text-emerald-300 bg-[#10151c] border border-slate-800 hover:border-emerald-500/40 px-2.5 py-1 rounded-lg transition"
+          >
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>કમાન્ડ કોપી</span>
+          </button>
+          <button
+            id="resetFsBtn"
+            type="button"
+            class="hidden inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 bg-amber-950/30 border border-amber-500/30 px-2.5 py-1 rounded-lg transition"
+          >
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>ડેમો ફાઇલ્સ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick One-Tap Voice Example Pills (for instant testing or mobile tap) -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar" id="quickVoiceChips">
+        <span class="text-[11px] text-slate-500 shrink-0 mr-0.5">બોલી જુઓ:</span>
+        <button type="button" data-voice="ફાઇલ મેનેજરમાંથી resume ફાઇલ ગોતીને આપો" class="quick-chip shrink-0 text-xs bg-[#10151c] hover:bg-[#17202c] text-slate-300 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 rounded-full px-3 py-1 transition">
+          "resume ફાઇલ ગોતો"
+        </button>
+        <button type="button" data-voice="ફાઇલ મેનેજરમાંથી બધી PDF ફાઇલ ગોતીને આપો" class="quick-chip shrink-0 text-xs bg-[#10151c] hover:bg-[#17202c] text-slate-300 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 rounded-full px-3 py-1 transition">
+          "બધી PDF ફાઇલ"
+        </button>
+        <button type="button" data-voice="WhatsApp ના ફોટા ગોતીને આપો" class="quick-chip shrink-0 text-xs bg-[#10151c] hover:bg-[#17202c] text-slate-300 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 rounded-full px-3 py-1 transition">
+          "WhatsApp ફોટા"
+        </button>
+        <button type="button" data-voice="બિલ ની ફાઇલ ગોતીને આપો" class="quick-chip shrink-0 text-xs bg-[#10151c] hover:bg-[#17202c] text-slate-300 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 rounded-full px-3 py-1 transition">
+          "બિલની ફાઇલ"
+        </button>
+        <button type="button" data-voice="Download ફોલ્ડર ખોલો" class="quick-chip shrink-0 text-xs bg-[#10151c] hover:bg-[#17202c] text-slate-300 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 rounded-full px-3 py-1 transition">
+          "Download ફોલ્ડર"
+        </button>
+        <button type="button" data-voice="Python કોડ ફાઇલ ગોતો" class="quick-chip shrink-0 text-xs bg-[#10151c] hover:bg-[#17202c] text-slate-300 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 rounded-full px-3 py-1 transition">
+          "Python ફાઇલ"
+        </button>
+        <button type="button" data-voice="મોટી ફાઇલો ગોતીને આપો" class="quick-chip shrink-0 text-xs bg-[#10151c] hover:bg-[#17202c] text-slate-300 hover:text-emerald-300 border border-slate-800 hover:border-emerald-500/40 rounded-full px-3 py-1 transition">
+          "મોટી ફાઇલો (>5MB)"
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- STORAGE SOURCE INDICATOR & VIEW TABS                      -->
+    <!-- ========================================================= -->
+    <div class="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+      <div class="flex items-center gap-1">
+        <button id="tabResults" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 transition">
+          મળેલી ફાઇલ્સ <span id="resultCountBadge" class="ml-1 px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 font-mono-termux text-[11px]">0</span>
+        </button>
+        <button id="tabTerminal" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition">
+          ટર્મિનલ લોગ
+        </button>
+        <button id="tabAllFiles" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition">
+          ફાઇલ મેનેજર <span id="totalFilesBadge" class="ml-1 text-[11px] font-mono-termux text-slate-500">0</span>
+        </button>
+      </div>
+
+      <div id="storageBadge" class="text-[11px] font-mono-termux text-slate-400 bg-black/70 border border-slate-800 px-2 py-1 rounded-md truncate max-w-[190px]">
+        ~/storage/shared (Demo)
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- MAIN OUTPUT AREA (RESULTS / TERMINAL LOG / FILE MANAGER)  -->
+    <!-- ========================================================= -->
+    <main class="flex flex-col gap-3">
+
+      <!-- TAB 1: Found Files Panel -->
+      <section id="panelResults" class="flex flex-col gap-3">
+        <!-- Mini Executed Command Banner -->
+        <div id="executedBanner" class="hidden bg-black border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0 flex items-center gap-2 font-mono-termux text-xs">
+            <span class="text-emerald-400 font-bold shrink-0">$</span>
+            <span id="executedCmdText" class="text-slate-200 truncate"></span>
+          </div>
+          <span id="execMetaText" class="text-[11px] font-mono-termux text-emerald-400 shrink-0"></span>
+        </div>
+
+        <!-- Results List -->
+        <div id="resultsContainer" class="flex flex-col gap-2"></div>
+      </section>
+
+      <!-- TAB 2: Live Termux Terminal Output -->
+      <section id="panelTerminal" class="hidden bg-black border border-slate-800 rounded-2xl p-3.5 sm:p-4 font-mono-termux text-xs sm:text-[13px] leading-relaxed min-h-[280px] max-h-[460px] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-800/80 pb-2 mb-3">
+          <span class="text-slate-500 text-[11px]">Termux 0.118.1 — bash — ~/storage/shared</span>
+          <button id="clearTermBtn" type="button" class="text-[11px] text-slate-400 hover:text-emerald-400 transition">clear</button>
+        </div>
+        <div id="terminalLog" class="flex flex-col gap-2.5 text-slate-300"></div>
+      </section>
+
+      <!-- TAB 3: Full File Manager Browser -->
+      <section id="panelAllFiles" class="hidden flex flex-col gap-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div id="folderFilterPills" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+        </div>
+        <div id="allFilesContainer" class="flex flex-col gap-2"></div>
+      </section>
+
+    </main>
+
+    <!-- Command History Strip -->
+    <section id="historySection" class="hidden pt-2 border-t border-slate-800/70">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xs font-semibold text-slate-400 flex items-center gap-1.5">
+          <i data-lucide="history" class="w-3.5 h-3.5 text-emerald-400"></i>
+          તાજેતરના કમાન્ડ્સ
+        </h2>
+        <button id="clearHistoryBtn" type="button" class="text-[11px] text-slate-500 hover:text-slate-300 transition">સાફ કરો</button>
+      </div>
+      <div id="historyList" class="flex flex-wrap gap-1.5"></div>
+    </section>
+
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- FILE PREVIEW MODAL                                        -->
+  <!-- ========================================================= -->
+  <div id="previewModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-[#0d1117] border border-slate-700/80 rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-black/60">
+        <div class="min-w-0">
+          <h3 id="modalFileName" class="text-sm font-bold text-white truncate"></h3>
+          <p id="modalFilePath" class="text-[11px] font-mono-termux text-emerald-400/90 truncate"></p>
+        </div>
+        <button id="closeModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="modalBody" class="p-4 overflow-y-auto flex-1 text-sm text-slate-200"></div>
+
+      <div class="px-4 py-3 border-t border-slate-800 bg-black/50 flex items-center justify-between gap-2 flex-wrap">
+        <span id="modalFileMeta" class="text-xs text-slate-400 font-mono-termux"></span>
+        <div class="flex items-center gap-2">
+          <button id="modalCopyOpenCmdBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-300 transition">
+            <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+            <span>termux-open કોપી</span>
+          </button>
+          <button id="modalDownloadBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-black transition">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>ડાઉનલોડ</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- PWA INSTALL / HOME SCREEN MODAL                           -->
+  <!-- ========================================================= -->
+  <div id="installModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="bg-[#0d1117] border border-emerald-500/40 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-black/70">
+        <div class="flex items-center gap-2">
+          <i data-lucide="smartphone" class="w-4 h-4 text-emerald-400"></i>
+          <h3 class="text-sm font-bold text-white">Home Screen પર App તરીકે મૂકો (PWA)</h3>
+        </div>
+        <button id="closeInstallModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 flex flex-col gap-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div id="pwaNativeInstallBox" class="hidden bg-emerald-500/10 border border-emerald-500/35 rounded-xl p-3 flex flex-col gap-2">
+          <p class="text-emerald-300 font-semibold text-xs">સીધું ઇન્સ્ટોલ ઉપલબ્ધ છે!</p>
+          <button id="triggerNativeInstallBtn" type="button" class="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs transition">
+            હમણાં જ Home Screen પર Install કરો
+          </button>
+        </div>
+        <div class="bg-black/60 border border-slate-800 rounded-xl p-3 flex flex-col gap-1.5">
+          <p class="font-semibold text-emerald-300 text-xs">Chrome (Android) માં સ્ટેપ્સ:</p>
+          <ol class="list-decimal list-inside space-y-1 text-xs text-slate-300">
+            <li>આ PWA ને <b>GitHub Pages</b> અથવા <b>Vercel</b> પર હોસ્ટ કરી લિંક Chrome માં ખોલો.</li>
+            <li>ઉપર જમણી બાજુ <b>⋮ (ત્રણ ટપકાં)</b> દબાવો.</li>
+            <li><b>"Install app"</b> અથવા <b>"Add to Home screen"</b> પસંદ કરો.</li>
+            <li>હોમ સ્ક્રીન પર <b>Termux Voice</b> નો બ્લેક-ગ્રીન આઇકન આવી જશે.</li>
+          </ol>
+        </div>
+        <div class="bg-black/60 border border-slate-800 rounded-xl p-3 flex flex-col gap-1.5">
+          <p class="font-semibold text-sky-300 text-xs">Termux (Local) માં ચલાવવા:</p>
+          <code class="font-mono-termux text-[11px] bg-[#070a0d] border border-slate-800 rounded-lg px-2.5 py-2 text-emerald-300 block">python -m http.server 8080</code>
+          <p class="text-[11px] text-slate-400">પછી Chrome માં <span class="font-mono-termux text-slate-200">http://localhost:8080</span> ખોલી Home Screen પર ઉમેરો.</p>
+        </div>
+      </div>
+      <div class="px-4 py-3 border-t border-slate-800 bg-black/50 flex justify-end">
+        <button id="okInstallModalBtn" type="button" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition">સમજાઈ ગયું</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-black font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xl shadow-black/60 flex items-center gap-2 max-w-[90vw]">
+    <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+    <span id="toastText"></span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. BUILT-IN VIRTUAL ANDROID / TERMUX FILE MANAGER DATA
+    // =========================================================================
+    const DEMO_FILES = [
+      {
+        id: 'f1',
+        name: 'Resume_2026_Final.pdf',
+        folder: 'Documents',
+        path: '~/storage/shared/Documents/Resume_2026_Final.pdf',
+        ext: 'pdf',
+        sizeBytes: 428000,
+        modifiedDaysAgo: 1,
+        modifiedLabel: '24 Dec 2026',
+        content: '📄 PDF Document Preview\n\nNAME: Rajesh Patel\nROLE: AI & Android Developer (Surat, Gujarat)\nSKILLS: Termux Automation, Python, Web Apps, Voice Assistants\nEXPERIENCE: 5+ years building mobile-first Gujarati AI tools.'
+      },
+      {
+        id: 'f2',
+        name: 'Aadhaar_Card_Copy.pdf',
+        folder: 'Documents',
+        path: '~/storage/shared/Documents/Aadhaar_Card_Copy.pdf',
+        ext: 'pdf',
+        sizeBytes: 612000,
+        modifiedDaysAgo: 18,
+        modifiedLabel: '07 Dec 2026',
+        content: '📄 PDF Document Preview\n\n[Demo Sample Document]\nFile: Aadhaar_Card_Copy.pdf\nLocation: ~/storage/shared/Documents\nNote: આ ડેમો ફાઇલ છે. તમારું અસલી ફોલ્ડર જોડવા ઉપર "ફોલ્ડર જોડો" દબાવો.'
+      },
+      {
+        id: 'f3',
+        name: 'Shop_Bill_December.xlsx',
+        folder: 'Download',
+        path: '~/storage/shared/Download/Shop_Bill_December.xlsx',
+        ext: 'xlsx',
+        sizeBytes: 84500,
+        modifiedDaysAgo: 2,
+        modifiedLabel: '23 Dec 2026',
+        content: '📊 Spreadsheet Preview — Shop_Bill_December.xlsx\n\nItem                 | Qty | Rate (₹) | Total (₹)\n---------------------|-----|----------|----------\nFrame Classic Black  |  12 |     450  |    5,400\nBlue-Cut Lens Pair   |  20 |     350  |    7,000\nCleaning Kit         |  30 |      60  |    1,800\n------------------------------------------------\nGRAND TOTAL                              ₹14,200'
+      },
+      {
+        id: 'f4',
+        name: 'Invoice_2026_104.pdf',
+        folder: 'Download',
+        path: '~/storage/shared/Download/Invoice_2026_104.pdf',
+        ext: 'pdf',
+        sizeBytes: 295000,
+        modifiedDaysAgo: 3,
+        modifiedLabel: '22 Dec 2026',
+        content: '🧾 Invoice #2026-104\nDate: 22 Dec 2026\nStatus: PAID\nAmount: ₹8,750\nSaved in: ~/storage/shared/Download/'
+      },
+      {
+        id: 'f5',
+        name: 'termux_voice_agent.py',
+        folder: 'Projects',
+        path: '~/storage/shared/Projects/termux_voice_agent.py',
+        ext: 'py',
+        sizeBytes: 6420,
+        modifiedDaysAgo: 0,
+        modifiedLabel: 'Today, 14:20',
+        content: '#!/usr/bin/env python3\nimport subprocess\n\ndef run_termux_find(query):\n    cmd = f\'find ~/storage/shared -iname "*{query}*" 2>/dev/null\'\n    result = subprocess.run(cmd, shell=True, capture_output=True, text=True)\n    return result.stdout.splitlines()\n\nif __name__ == "__main__":\n    print("Termux Voice Agent Ready!")'
+      },
+      {
+        id: 'f6',
+        name: 'index_app.html',
+        folder: 'Projects',
+        path: '~/storage/shared/Projects/index_app.html',
+        ext: 'html',
+        sizeBytes: 14800,
+        modifiedDaysAgo: 1,
+        modifiedLabel: '24 Dec 2026',
+        content: '<!DOCTYPE html>\n<html>\n  <head><title>My Termux Local Web App</title></head>\n  <body><h1>Running on Termux localhost:8080</h1></body>\n</html>'
+      },
+      {
+        id: 'f7',
+        name: 'WhatsApp_Photo_ShopDisplay.jpg',
+        folder: 'WhatsApp/Media',
+        path: '~/storage/shared/WhatsApp/Media/WhatsApp_Photo_ShopDisplay.jpg',
+        ext: 'jpg',
+        sizeBytes: 2450000,
+        modifiedDaysAgo: 1,
+        modifiedLabel: '24 Dec 2026',
+        previewGradient: 'linear-gradient(135deg, #065f46 0%, #0f172a 55%, #1e3a8a 100%)',
+        previewLabel: 'WhatsApp Photo • 1920×1080 • Shop Display'
+      },
+      {
+        id: 'f8',
+        name: 'WhatsApp_Bill_Receipt.png',
+        folder: 'WhatsApp/Media',
+        path: '~/storage/shared/WhatsApp/Media/WhatsApp_Bill_Receipt.png',
+        ext: 'png',
+        sizeBytes: 1180000,
+        modifiedDaysAgo: 4,
+        modifiedLabel: '21 Dec 2026',
+        previewGradient: 'linear-gradient(135deg, #1e293b 0%, #064e3b 100%)',
+        previewLabel: 'WhatsApp Image • Bill Receipt Scan'
+      },
+      {
+        id: 'f9',
+        name: 'IMG_20261224_Surat.jpg',
+        folder: 'DCIM/Camera',
+        path: '~/storage/shared/DCIM/Camera/IMG_20261224_Surat.jpg',
+        ext: 'jpg',
+        sizeBytes: 4120000,
+        modifiedDaysAgo: 1,
+        modifiedLabel: '24 Dec 2026',
+        previewGradient: 'linear-gradient(135deg, #7c2d12 0%, #1e1b4b 60%, #0f172a 100%)',
+        previewLabel: 'Camera Photo • 4000×3000 • Surat Evening'
+      },
+      {
+        id: 'f10',
+        name: 'Demo_Video_Product.mp4',
+        folder: 'DCIM/Camera',
+        path: '~/storage/shared/DCIM/Camera/Demo_Video_Product.mp4',
+        ext: 'mp4',
+        sizeBytes: 18400000,
+        modifiedDaysAgo: 5,
+        modifiedLabel: '20 Dec 2026',
+        content: '🎬 Video File Metadata\nResolution: 1080p Full HD (60fps)\nDuration: 00:42\nSize: 18.4 MB\nPath: ~/storage/shared/DCIM/Camera/Demo_Video_Product.mp4'
+      },
+      {
+        id: 'f11',
+        name: 'Backup_Full_2026.zip',
+        folder: 'Download',
+        path: '~/storage/shared/Download/Backup_Full_2026.zip',
+        ext: 'zip',
+        sizeBytes: 42600000,
+        modifiedDaysAgo: 9,
+        modifiedLabel: '16 Dec 2026',
+        content: '🗜️ Archive Contents (42.6 MB)\n- scripts/ (14 files)\n- docs/ (28 files)\n- configs/termux.properties'
+      },
+      {
+        id: 'f12',
+        name: 'Notes_Daily_Tasks.txt',
+        folder: 'Documents',
+        path: '~/storage/shared/Documents/Notes_Daily_Tasks.txt',
+        ext: 'txt',
+        sizeBytes: 2150,
+        modifiedDaysAgo: 0,
+        modifiedLabel: 'Today, 10:15',
+        content: '📝 Daily Notes:\n1. Termux voice command bar test કરવું\n2. WhatsApp માંથી બિલની ફાઇલ શોધીને મોકલવી\n3. Python script અપડેટ કરવી'
+      },
+      {
+        id: 'f13',
+        name: 'Gujarati_Bhajan_Morning.mp3',
+        folder: 'Music',
+        path: '~/storage/shared/Music/Gujarati_Bhajan_Morning.mp3',
+        ext: 'mp3',
+        sizeBytes: 6800000,
+        modifiedDaysAgo: 12,
+        modifiedLabel: '13 Dec 2026',
+        content: '🎵 Audio File\nTitle: Gujarati Bhajan Morning\nFormat: MP3 (320 kbps)\nDuration: 05:18\nSize: 6.8 MB'
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      files: [...DEMO_FILES],
+      isRealFolder: false,
+      rootFolderName: '~/storage/shared',
+      activeTab: 'results', // 'results' | 'terminal' | 'all'
+      activeFolderFilter: 'ALL',
+      lastResults: [],
+      lastCommand: '',
+      history: [],
+      isListening: false,
+      recognition: null,
+      typingTimer: null,
+      activeModalFile: null
+    };
+
+    try {
+      const savedHistory = JSON.parse(localStorage.getItem('termux_voice_history') || '[]');
+      if (Array.isArray(savedHistory)) state.history = savedHistory.slice(0, 12);
+    } catch (_) {}
+
+    // =========================================================================
+    // 3. DOM REFERENCES
+    // =========================================================================
+    const el = {
+      termuxBar: document.getElementById('termuxBar'),
+      commandInput: document.getElementById('commandInput'),
+      clearInputBtn: document.getElementById('clearInputBtn'),
+      micBtn: document.getElementById('micBtn'),
+      okBtn: document.getElementById('okBtn'),
+      langSelect: document.getElementById('langSelect'),
+      folderPicker: document.getElementById('folderPicker'),
+      mountBtnLabel: document.getElementById('mountBtnLabel'),
+      resetFsBtn: document.getElementById('resetFsBtn'),
+      statusDot: document.getElementById('statusDot'),
+      statusText: document.getElementById('statusText'),
+      copyCmdBtn: document.getElementById('copyCmdBtn'),
+      storageBadge: document.getElementById('storageBadge'),
+      tabResults: document.getElementById('tabResults'),
+      tabTerminal: document.getElementById('tabTerminal'),
+      tabAllFiles: document.getElementById('tabAllFiles'),
+      resultCountBadge: document.getElementById('resultCountBadge'),
+      totalFilesBadge: document.getElementById('totalFilesBadge'),
+      panelResults: document.getElementById('panelResults'),
+      panelTerminal: document.getElementById('panelTerminal'),
+      panelAllFiles: document.getElementById('panelAllFiles'),
+      executedBanner: document.getElementById('executedBanner'),
+      executedCmdText: document.getElementById('executedCmdText'),
+      execMetaText: document.getElementById('execMetaText'),
+      resultsContainer: document.getElementById('resultsContainer'),
+      terminalLog: document.getElementById('terminalLog'),
+      clearTermBtn: document.getElementById('clearTermBtn'),
+      folderFilterPills: document.getElementById('folderFilterPills'),
+      allFilesContainer: document.getElementById('allFilesContainer'),
+      historySection: document.getElementById('historySection'),
+      historyList: document.getElementById('historyList'),
+      clearHistoryBtn: document.getElementById('clearHistoryBtn'),
+      previewModal: document.getElementById('previewModal'),
+      modalFileName: document.getElementById('modalFileName'),
+      modalFilePath: document.getElementById('modalFilePath'),
+      modalBody: document.getElementById('modalBody'),
+      modalFileMeta: document.getElementById('modalFileMeta'),
+      closeModalBtn: document.getElementById('closeModalBtn'),
+      modalCopyOpenCmdBtn: document.getElementById('modalCopyOpenCmdBtn'),
+      modalDownloadBtn: document.getElementById('modalDownloadBtn'),
+      toast: document.getElementById('toast'),
+      toastText: document.getElementById('toastText'),
+      installPwaBtn: document.getElementById('installPwaBtn'),
+      installBtnText: document.getElementById('installBtnText'),
+      installModal: document.getElementById('installModal'),
+      closeInstallModalBtn: document.getElementById('closeInstallModalBtn'),
+      okInstallModalBtn: document.getElementById('okInstallModalBtn'),
+      pwaNativeInstallBox: document.getElementById('pwaNativeInstallBox'),
+      triggerNativeInstallBtn: document.getElementById('triggerNativeInstallBtn')
+    };
+
+    // =========================================================================
+    // 4. UTILITIES
+    // =========================================================================
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toastText.textContent = msg;
+      el.toast.classList.remove('hidden');
+      el.toast.classList.add('toast-visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.toast.classList.add('hidden');
+        el.toast.classList.remove('toast-visible');
+      }, 2400);
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(label || 'કોપી થઈ ગયું!');
+        }).catch(() => fallbackCopy(text, label));
+      } else {
+        fallbackCopy(text, label);
+      }
+    }
+
+    function fallbackCopy(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(label || 'કોપી થઈ ગયું!');
+      } catch (_) {
+        showToast('કોપી કરવામાં સમસ્યા આવી');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function setStatus(text, tone = 'ready') {
+      el.statusText.textContent = text;
+      el.statusDot.className = 'w-2 h-2 rounded-full shrink-0 ' + (
+        tone === 'listening' ? 'bg-red-500 animate-ping' :
+        tone === 'working' ? 'bg-amber-400' :
+        tone === 'error' ? 'bg-rose-500' :
+        'bg-emerald-500'
+      );
+    }
+
+    function getFileIconInfo(ext) {
+      const e = (ext || '').toLowerCase();
+      if (e === 'pdf') return { icon: 'file-text', color: 'text-rose-400', bg: 'bg-rose-500/15 border-rose-500/30' };
+      if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(e)) return { icon: 'image', color: 'text-sky-400', bg: 'bg-sky-500/15 border-sky-500/30' };
+      if (['mp4', 'mkv', 'mov', 'webm'].includes(e)) return { icon: 'film', color: 'text-purple-400', bg: 'bg-purple-500/15 border-purple-500/30' };
+      if (['mp3', 'wav', 'm4a', 'ogg'].includes(e)) return { icon: 'music', color: 'text-pink-400', bg: 'bg-pink-500/15 border-pink-500/30' };
+      if (['xlsx', 'xls', 'csv'].includes(e)) return { icon: 'table', color: 'text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30' };
+      if (['py', 'js', 'html', 'css', 'json', 'sh'].includes(e)) return { icon: 'file-code', color: 'text-amber-400', bg: 'bg-amber-500/15 border-amber-500/30' };
+      if (['zip', 'rar', 'tar', 'gz'].includes(e)) return { icon: 'archive', color: 'text-orange-400', bg: 'bg-orange-500/15 border-orange-500/30' };
+      return { icon: 'file', color: 'text-slate-300', bg: 'bg-slate-700/30 border-slate-600/40' };
+    }
+
+    // =========================================================================
+    // 5. NATURAL LANGUAGE (GUJARATI / HINDI / ENGLISH) -> TERMUX COMMAND ENGINE
+    // =========================================================================
+    const GUJ_KEYWORD_MAP = {
+      'રિઝ્યુમ': 'resume',
+      'બાયોડેટા': 'resume',
+      'આધાર': 'aadhaar',
+      'આધારકાર્ડ': 'aadhaar',
+      'બિલ': 'bill',
+      'બિલની': 'bill',
+      'ઇન્વોઇસ': 'invoice',
+      'નોટ્સ': 'notes',
+      'નોટ': 'notes',
+      'બેકઅપ': 'backup',
+      'ભજન': 'bhajan',
+      'સુરત': 'surat',
+      'દુકાન': 'shop',
+      'શોપ': 'shop',
+      'પ્રોજેક્ટ': 'project',
+      'એજન્ટ': 'agent',
+      'ડેમો': 'demo'
+    };
+
+    const STOP_WORDS = new Set([
+      // Gujarati filler words
+      'ફાઇલ', 'ફાઈલ', 'ફાઇલો', 'ફાઈલો', 'મેનેજરમાંથી', 'મેનેજર', 'માંથી', 'માથી', 'અંદરથી',
+      'આવડી', 'આ', 'એ', 'તે', 'ગોતીને', 'ગોતી', 'ગોતો', 'શોધીને', 'શોધો', 'આપો', 'બતાવો',
+      'કાઢીને', 'કાઢો', 'મને', 'મારી', 'મારા', 'મારું', 'બધી', 'બધા', 'ના', 'ની', 'નું', 'નો',
+      'ને', 'ખોલો', 'કરો', 'છે', 'હોય', 'એક', 'કોઈ', 'ફોલ્ડર', 'ફોલ્ડરમાં', 'મા', 'માં', 'પર',
+      // Hindi filler words
+      'फाइल', 'फाइल्स', 'मैनेजर', 'से', 'में', 'खोजो', 'ढूंढो', 'दिखाओ', 'दो', 'मुझे', 'मेरी', 'सभी', 'खोलो', 'वाली', 'का', 'की', 'के',
+      // English filler words
+      'find', 'search', 'get', 'show', 'open', 'file', 'files', 'from', 'in', 'the', 'my', 'all', 'manager', 'folder', 'please', 'give', 'me', 'locate', 'list'
+    ]);
+
+    function speechToTermuxCommand(transcript) {
+      const raw = (transcript || '').trim();
+      const lower = raw.toLowerCase();
+      const base = state.rootFolderName;
+
+      // 1. Clear terminal
+      if (/^(clear|ક્લિયર|સાફ કરો|clean)$/.test(lower) || lower.includes('ક્લિયર')) {
+        return 'clear';
+      }
+
+      // 2. Storage check
+      if (lower.includes('સ્ટોરેજ') || lower.includes('storage') || lower.includes('જગ્યા') || lower.includes('space')) {
+        return `df -h ${base}`;
+      }
+
+      // 3. Large files (> 5MB)
+      if (lower.includes('મોટી') || lower.includes('large') || lower.includes('big') || lower.includes('heavy') || lower.includes('बड़ी')) {
+        return `find ${base} -type f -size +5M 2>/dev/null`;
+      }
+
+      // 4. Recent / New files
+      if (lower.includes('નવી') || lower.includes('તાજેતર') || lower.includes('recent') || lower.includes('latest') || lower.includes('today') || lower.includes('આજની')) {
+        return `find ${base} -type f -mtime -3 2>/dev/null`;
+      }
+
+      // 5. Detect target subfolder if mentioned
+      let targetDir = base;
+      let folderMentioned = false;
+      if (lower.includes('whatsapp') || lower.includes('વોટ્સએપ') || lower.includes('વ્હોટ્સએપ') || lower.includes('व्हाट्सएप')) {
+        targetDir = `${base}/WhatsApp`;
+        folderMentioned = true;
+      } else if (lower.includes('download') || lower.includes('ડાઉનલોડ') || lower.includes('डाउनलोड')) {
+        targetDir = `${base}/Download`;
+        folderMentioned = true;
+      } else if (lower.includes('document') || lower.includes('ડોક્યુમેન્ટ') || lower.includes('डॉक्यूमेंट')) {
+        targetDir = `${base}/Documents`;
+        folderMentioned = true;
+      } else if (lower.includes('camera') || lower.includes('કેમેરા') || lower.includes('dcim')) {
+        targetDir = `${base}/DCIM/Camera`;
+        folderMentioned = true;
+      } else if (lower.includes('music') || lower.includes('મ્યુઝિક')) {
+        targetDir = `${base}/Music`;
+        folderMentioned = true;
+      } else if (lower.includes('project') || lower.includes('પ્રોજેક્ટ')) {
+        targetDir = `${base}/Projects`;
+        folderMentioned = true;
+      }
+
+      // 6. File-type specific commands
+      if (lower.includes('pdf') || lower.includes('પીડીએફ') || lower.includes('પી.ડી.એફ')) {
+        return `find ${targetDir} -type f -iname "*.pdf" 2>/dev/null`;
+      }
+      if (lower.includes('ફોટા') || lower.includes('ફોટો') || lower.includes('photo') || lower.includes('image') || lower.includes('picture') || lower.includes('jpg') || lower.includes('png') || lower.includes('फोटो')) {
+        return `find ${targetDir} -type f \\( -iname "*.jpg" -o -iname "*.png" \\) 2>/dev/null`;
+      }
+      if (lower.includes('વિડિયો') || lower.includes('વીડિયો') || lower.includes('video') || lower.includes('mp4') || lower.includes('वीडियो')) {
+        return `find ${targetDir} -type f -iname "*.mp4" 2>/dev/null`;
+      }
+      if (lower.includes('ગીત') || lower.includes('ઓડિયો') || lower.includes('mp3') || lower.includes('song') || lower.includes('audio') || lower.includes('ભજન')) {
+        return `find ${targetDir} -type f -iname "*.mp3" 2>/dev/null`;
+      }
+      if (lower.includes('python') || lower.includes('પાયથોન') || lower.includes('કોડ') || lower.includes('code') || lower.includes('.py')) {
+        return `find ${targetDir} -type f \\( -iname "*.py" -o -iname "*.html" \\) 2>/dev/null`;
+      }
+      if (lower.includes('excel') || lower.includes('એક્સેલ') || lower.includes('xlsx') || lower.includes('sheet')) {
+        return `find ${targetDir} -type f -iname "*.xlsx" 2>/dev/null`;
+      }
+      if (lower.includes('zip') || lower.includes('ઝિપ') || lower.includes('backup') || lower.includes('બેકઅપ')) {
+        return `find ${targetDir} -type f -iname "*.zip" 2>/dev/null`;
+      }
+      if (lower.includes('txt') || lower.includes('નોટ્સ') || lower.includes('notes') || lower.includes('text')) {
+        return `find ${targetDir} -type f -iname "*.txt" 2>/dev/null`;
+      }
+
+      // 7. Folder browse (if folder named and no specific search keyword)
+      if (folderMentioned && (lower.includes('ખોલો') || lower.includes('બતાવો') || lower.includes('open') || lower.includes('list') || lower.includes('ફોલ્ડર'))) {
+        return `ls -lh ${targetDir}`;
+      }
+
+      // 8. List all files
+      if (lower.includes('બધી ફાઇલ') || lower.includes('બધી ફાઈલ') || lower.includes('list all') || lower.includes('all files')) {
+        return `ls -lh ${targetDir}`;
+      }
+
+      // 9. Keyword extraction for specific filename search
+      const tokens = raw
+        .replace(/[.,?!'"()\[\]{}]/g, ' ')
+        .split(/\s+/)
+        .map(t => t.trim())
+        .filter(Boolean);
+
+      const meaningful = [];
+      for (const tok of tokens) {
+        const tl = tok.toLowerCase();
+        if (GUJ_KEYWORD_MAP[tok]) {
+          meaningful.push(GUJ_KEYWORD_MAP[tok]);
+        } else if (GUJ_KEYWORD_MAP[tl]) {
+          meaningful.push(GUJ_KEYWORD_MAP[tl]);
+        } else if (!STOP_WORDS.has(tok) && !STOP_WORDS.has(tl) && tok.length > 1) {
+          // Skip folder names already captured
+          if (['whatsapp', 'download', 'documents', 'camera', 'dcim', 'music', 'projects'].includes(tl)) continue;
+          meaningful.push(tl);
+        }
+      }
+
+      if (meaningful.length > 0) {
+        const query = meaningful[0];
+        return `find ${targetDir} -iname "*${query}*" 2>/dev/null`;
+      }
+
+      if (folderMentioned) {
+        return `ls -lh ${targetDir}`;
+      }
+
+      // Fallback: search using full cleaned string
+      const fallbackWord = raw.split(/\s+/)[0] || '';
+      return fallbackWord
+        ? `find ${base} -iname "*${fallbackWord}*" 2>/dev/null`
+        : `ls -lh ${base}`;
+    }
+
+    // Typewriter animation onto the black Termux command bar
+    function typeCommandIntoBar(cmd) {
+      clearInterval(state.typingTimer);
+      el.commandInput.value = '';
+      updateClearBtn();
+      let idx = 0;
+      state.typingTimer = setInterval(() => {
+        idx++;
+        el.commandInput.value = cmd.slice(0, idx);
+        updateClearBtn();
+        if (idx >= cmd.length) {
+          clearInterval(state.typingTimer);
+          el.commandInput.focus();
+          setStatus('કમાન્ડ તૈયાર છે — હવે OK દબાવો!', 'ready');
+        }
+      }, 16);
+    }
+
+    // =========================================================================
+    // 6. TERMUX COMMAND EXECUTION ENGINE (RUNS ON "OK")
+    // =========================================================================
+    function executeTermuxCommand(rawCmd) {
+      const cmd = (rawCmd || '').trim();
+      if (!cmd) {
+        setStatus('પહેલા માઇકથી બોલો અથવા કમાન્ડ લખો', 'error');
+        showToast('કમાન્ડ ખાલી છે!');
+        return;
+      }
+
+      const startTime = performance.now();
+      addToHistory(cmd);
+      state.lastCommand = cmd;
+
+      // Handle `clear`
+      if (cmd === 'clear') {
+        el.terminalLog.innerHTML = '';
+        state.lastResults = [];
+        el.executedBanner.classList.add('hidden');
+        renderResults([]);
+        setStatus('ટર્મિનલ સાફ થઈ ગયું', 'ready');
+        showToast('ટર્મિનલ ક્લિયર થયું');
+        return;
+      }
+
+      // Handle `df` (storage info)
+      if (cmd.startsWith('df')) {
+        const totalUsed = state.files.reduce((acc, f) => acc + (f.sizeBytes || 0), 0);
+        const lines = [
+          'Filesystem       Size  Used Avail Use% Mounted on',
+          `/dev/fuse        128G   ${formatBytes(totalUsed).padStart(6)}  127G   1% ${state.rootFolderName}`,
+          `Total indexed files: ${state.files.length}`
+        ];
+        appendTerminalLog(cmd, lines.join('\n'), false);
+        switchTab('terminal');
+        setStatus('સ્ટોરેજ માહિતી ટર્મિનલમાં બતાવી', 'ready');
+        return;
+      }
+
+      // Handle `pwd`
+      if (cmd === 'pwd') {
+        appendTerminalLog(cmd, state.rootFolderName, false);
+        switchTab('terminal');
+        return;
+      }
+
+      // Handle `help`
+      if (cmd === 'help') {
+        const helpText = [
+          'Supported Termux Commands:',
+          '  find <dir> -iname "*name*"     Search files by name',
+          '  find <dir> -size +5M           Find files larger than 5MB',
+          '  find <dir> -mtime -3           Find recent files (last 3 days)',
+          '  ls -lh <dir>                   List files in folder',
+          '  df -h                          Show storage usage',
+          '  clear                          Clear terminal output'
+        ].join('\n');
+        appendTerminalLog(cmd, helpText, false);
+        switchTab('terminal');
+        return;
+      }
+
+      // Parse `find` or `ls`
+      let matched = [...state.files];
+
+      // Determine subfolder filter from command path
+      const dirMatch = cmd.match(/(?:find|ls(?:\s+-[a-zA-Z]+)?)\s+([^\s-]+)/);
+      if (dirMatch) {
+        const targetPath = dirMatch[1].replace(/\/+$/, '');
+        if (targetPath !== state.rootFolderName && targetPath !== '.' && targetPath !== '~') {
+          const sub = targetPath.replace(state.rootFolderName, '').replace(/^\/+/, '').toLowerCase();
+          if (sub) {
+            matched = matched.filter(f =>
+              f.folder.toLowerCase().includes(sub) ||
+              f.path.toLowerCase().includes(sub)
+            );
+          }
+        }
+      }
+
+      // Extract all -iname / -name patterns
+      const nameRegex = /-i?name\s+["']?([^"'\s)]+)["']?/gi;
+      const patterns = [];
+      let m;
+      while ((m = nameRegex.exec(cmd)) !== null) {
+        patterns.push(m[1]);
+      }
+      if (patterns.length > 0) {
+        const regexList = patterns.map(p => {
+          const escaped = p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+          return new RegExp('^' + escaped + '$', 'i');
+        });
+        matched = matched.filter(f => regexList.some(rx => rx.test(f.name) || rx.test(f.path)));
+      }
+
+      // Extract -size +NM / -size +NK
+      const sizeMatch = cmd.match(/-size\s+([+-]?)(\d+)([KMGkmg]?)/);
+      if (sizeMatch) {
+        const sign = sizeMatch[1] || '+';
+        const num = parseInt(sizeMatch[2], 10);
+        const unit = (sizeMatch[3] || 'M').toUpperCase();
+        const mult = unit === 'G' ? 1024 ** 3 : unit === 'M' ? 1024 ** 2 : 1024;
+        const threshold = num * mult;
+        matched = matched.filter(f => sign === '-' ? f.sizeBytes <= threshold : f.sizeBytes >= threshold);
+      }
+
+      // Extract -mtime -N
+      const mtimeMatch = cmd.match(/-mtime\s+([+-]?)(\d+)/);
+      if (mtimeMatch) {
+        const days = parseInt(mtimeMatch[2], 10);
+        matched = matched.filter(f => (f.modifiedDaysAgo ?? 0) <= days);
+      }
+
+      // If user typed a plain keyword (not starting with find/ls/cat)
+      if (!/^(find|ls|cat|grep)\b/i.test(cmd)) {
+        const q = cmd.toLowerCase();
+        matched = state.files.filter(f =>
+          f.name.toLowerCase().includes(q) ||
+          f.folder.toLowerCase().includes(q)
+        );
+      }
+
+      const elapsed = Math.max(1, Math.round(performance.now() - startTime));
+      state.lastResults = matched;
+
+      // Update Terminal Log
+      const termOutput = matched.length > 0
+        ? matched.map(f => `${f.path}  (${formatBytes(f.sizeBytes)})`).join('\n')
+        : '0 files found matching your query.';
+      appendTerminalLog(cmd, termOutput, matched.length === 0);
+
+      // Update Executed Banner
+      el.executedBanner.classList.remove('hidden');
+      el.executedCmdText.textContent = cmd;
+      el.execMetaText.textContent = `${matched.length} ફાઇલ • ${elapsed}ms`;
+
+      renderResults(matched);
+      switchTab('results');
+
+      if (matched.length > 0) {
+        setStatus(`${matched.length} ફાઇલ મળી ગઈ!`, 'ready');
+      } else {
+        setStatus('કોઈ ફાઇલ મળી નથી — બીજું નામ બોલી જુઓ', 'error');
+      }
+    }
+
+    function appendTerminalLog(cmd, output, isEmpty) {
+      const entry = document.createElement('div');
+      entry.className = 'flex flex-col gap-1 border-b border-slate-900 pb-2.5';
+      entry.innerHTML = `
+        <div class="flex items-start gap-1.5">
+          <span class="text-emerald-400 font-bold shrink-0">~ $</span>
+          <span class="text-white break-all">${escapeHtml(cmd)}</span>
+        </div>
+        <pre class="whitespace-pre-wrap break-all pl-4 ${isEmpty ? 'text-amber-400/90' : 'text-emerald-300/90'}">${escapeHtml(output)}</pre>
+      `;
+      el.terminalLog.appendChild(entry);
+      el.panelTerminal.scrollTop = el.panelTerminal.scrollHeight;
+    }
+
+    // =========================================================================
+    // 7. RENDERING UI (RESULTS, FILE MANAGER, HISTORY, PREVIEW MODAL)
+    // =========================================================================
+    function createFileCard(file) {
+      const iconInfo = getFileIconInfo(file.ext);
+      const card = document.createElement('div');
+      card.className = 'bg-[#10151c] hover:bg-[#141b24] border border-slate-800/90 hover:border-emerald-500/40 rounded-xl p-3 flex items-center justify-between gap-3 transition group';
+
+      card.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer file-open-trigger">
+          <div class="w-10 h-10 rounded-xl border ${iconInfo.bg} flex items-center justify-center shrink-0">
+            <i data-lucide="${iconInfo.icon}" class="w-5 h-5 ${iconInfo.color}"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-white truncate group-hover:text-emerald-300 transition">${escapeHtml(file.name)}</p>
+            <p class="text-[11px] font-mono-termux text-slate-400 truncate">${escapeHtml(file.path)}</p>
+            <div class="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+              <span>${formatBytes(file.sizeBytes)}</span>
+              <span>•</span>
+              <span>${escapeHtml(file.modifiedLabel || 'Recent')}</span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" class="open-btn px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-black border border-emerald-500/30 text-xs font-semibold transition">
+            ખોલો
+          </button>
+          <button type="button" title="termux-open કમાન્ડ કોપી કરો" class="copy-path-btn p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-300 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `;
+
+      card.querySelector('.file-open-trigger').addEventListener('click', () => openFilePreview(file));
+      card.querySelector('.open-btn').addEventListener('click', () => openFilePreview(file));
+      card.querySelector('.copy-path-btn').addEventListener('click', () => {
+        copyText(`termux-open "${file.path}"`, 'termux-open કમાન્ડ કોપી થયો!');
+      });
+
+      return card;
+    }
+
+    function renderResults(files) {
+      el.resultCountBadge.textContent = files.length;
+      el.resultsContainer.innerHTML = '';
+
+      if (files.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'bg-[#0c1016] border border-dashed border-slate-800 rounded-2xl p-6 sm:p-8 text-center flex flex-col items-center gap-2.5';
+        empty.innerHTML = state.lastCommand
+          ? `
+            <div class="w-11 h-11 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <i data-lucide="search-x" class="w-5 h-5"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-200">આ કમાન્ડ માટે કોઈ ફાઇલ મળી નથી</p>
+            <p class="text-xs text-slate-400 max-w-sm">તમે "બધી PDF ફાઇલ" અથવા "ફાઇલ મેનેજર" ટેબમાં રહેલી ફાઇલોના નામથી ફરી બોલી શકો છો.</p>
+          `
+          : `
+            <div class="w-12 h-12 rounded-2xl bg-black border border-emerald-500/35 flex items-center justify-center text-emerald-400">
+              <i data-lucide="mic" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm sm:text-base font-semibold text-white">માઇક દબાવીને જે ફાઇલ જોઈએ તે બોલો</p>
+            <p class="text-xs text-slate-400 max-w-md leading-relaxed">
+              જેમ કે: <span class="text-emerald-300">"ફાઇલ મેનેજરમાંથી resume ફાઇલ ગોતીને આપો"</span> — ઉપરની બ્લેક પટ્ટી પર Termux કમાન્ડ લખાઈ જશે, અને <span class="text-emerald-300 font-semibold">OK</span> દબાવતા જ ફાઇલ સીધી અહીં બહાર આવી જશે.
+            </p>
+          `;
+        el.resultsContainer.appendChild(empty);
+        lucide.createIcons();
+        return;
+      }
+
+      files.forEach(file => el.resultsContainer.appendChild(createFileCard(file)));
+      lucide.createIcons();
+    }
+
+    function renderAllFiles() {
+      el.totalFilesBadge.textContent = state.files.length;
+      const folders = ['ALL', ...Array.from(new Set(state.files.map(f => f.folder)))];
+
+      el.folderFilterPills.innerHTML = '';
+      folders.forEach(folder => {
+        const btn = document.createElement('button');
+        const active = state.activeFolderFilter === folder;
+        btn.type = 'button';
+        btn.className = 'shrink-0 px-2.5 py-1 rounded-full text-xs font-medium border transition ' + (
+          active
+            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+            : 'bg-[#10151c] text-slate-400 border-slate-800 hover:text-slate-200'
+        );
+        btn.textContent = folder === 'ALL' ? `બધા (${state.files.length})` : folder;
+        btn.addEventListener('click', () => {
+          state.activeFolderFilter = folder;
+          renderAllFiles();
+        });
+        el.folderFilterPills.appendChild(btn);
+      });
+
+      const visible = state.activeFolderFilter === 'ALL'
+        ? state.files
+        : state.files.filter(f => f.folder === state.activeFolderFilter);
+
+      el.allFilesContainer.innerHTML = '';
+      visible.forEach(file => el.allFilesContainer.appendChild(createFileCard(file)));
+      lucide.createIcons();
+    }
+
+    function addToHistory(cmd) {
+      state.history = [cmd, ...state.history.filter(c => c !== cmd)].slice(0, 10);
+      try {
+        localStorage.setItem('termux_voice_history', JSON.stringify(state.history));
+      } catch (_) {}
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (state.history.length === 0) {
+        el.historySection.classList.add('hidden');
+        return;
+      }
+      el.historySection.classList.remove('hidden');
+      el.historyList.innerHTML = '';
+      state.history.forEach(cmd => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'font-mono-termux text-[11px] bg-black hover:bg-slate-900 text-emerald-300/90 border border-slate-800 hover:border-emerald-500/40 rounded-lg px-2.5 py-1.5 max-w-full truncate transition';
+        pill.textContent = '$ ' + cmd;
+        pill.addEventListener('click', () => {
+          el.commandInput.value = cmd;
+          updateClearBtn();
+          executeTermuxCommand(cmd);
+        });
+        el.historyList.appendChild(pill);
+      });
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const tabs = [
+        { key: 'results', btn: el.tabResults, panel: el.panelResults },
+        { key: 'terminal', btn: el.tabTerminal, panel: el.panelTerminal },
+        { key: 'all', btn: el.tabAllFiles, panel: el.panelAllFiles }
+      ];
+      tabs.forEach(t => {
+        const isActive = t.key === tab;
+        t.panel.classList.toggle('hidden', !isActive);
+        t.btn.className = isActive
+          ? 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 transition'
+          : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition';
+      });
+    }
+
+    // =========================================================================
+    // 8. FILE PREVIEW MODAL (WORKS FOR BOTH REAL MOUNTED FILES & DEMO FILES)
+    // =========================================================================
+    function openFilePreview(file) {
+      state.activeModalFile = file;
+      el.modalFileName.textContent = file.name;
+      el.modalFilePath.textContent = file.path;
+      el.modalFileMeta.textContent = `${formatBytes(file.sizeBytes)} • ${file.modifiedLabel || 'Local File'}`;
+      el.modalBody.innerHTML = '';
+
+      if (file.realFile) {
+        const e = (file.ext || '').toLowerCase();
+        if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(e)) {
+          const url = URL.createObjectURL(file.realFile);
+          el.modalBody.innerHTML = `<img src="${url}" alt="${escapeHtml(file.name)}" class="max-w-full h-auto rounded-xl border border-slate-800 mx-auto" />`;
+        } else if (['txt', 'py', 'js', 'html', 'css', 'json', 'md', 'csv', 'sh', 'log'].includes(e)) {
+          el.modalBody.innerHTML = `<p class="text-xs text-slate-400">ફાઇલ લોડ થઈ રહી છે...</p>`;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const text = String(reader.result || '').slice(0, 12000);
+            el.modalBody.innerHTML = `<pre class="font-mono-termux text-xs bg-black border border-slate-800 rounded-xl p-3.5 whitespace-pre-wrap break-words text-emerald-200">${escapeHtml(text)}</pre>`;
+          };
+          reader.readAsText(file.realFile);
+        } else {
+          el.modalBody.innerHTML = `
+            <div class="bg-black border border-slate-800 rounded-xl p-5 text-center flex flex-col items-center gap-2">
+              <i data-lucide="file-check" class="w-8 h-8 text-emerald-400"></i>
+              <p class="text-sm font-semibold text-white">${escapeHtml(file.name)}</p>
+              <p class="text-xs text-slate-400">આ ફાઇલ તમારા ઉપકરણમાંથી મળી ગઈ છે. નીચે "ડાઉનલોડ" અથવા "termux-open" વાપરીને ખોલી શકો છો.</p>
+            </div>
+          `;
+        }
+      } else if (file.previewGradient) {
+        el.modalBody.innerHTML = `
+          <div class="rounded-xl border border-slate-700/70 h-52 flex flex-col items-center justify-center p-4 text-center" style="background: ${file.previewGradient}">
+            <i data-lucide="image" class="w-10 h-10 text-white/80 mb-2"></i>
+            <p class="text-sm font-semibold text-white">${escapeHtml(file.name)}</p>
+            <p class="text-xs text-white/75 mt-1">${escapeHtml(file.previewLabel || 'Image Preview')}</p>
+          </div>
+        `;
+      } else {
+        el.modalBody.innerHTML = `<pre class="font-mono-termux text-xs sm:text-[13px] bg-black border border-slate-800 rounded-xl p-3.5 whitespace-pre-wrap break-words text-slate-200 leading-relaxed">${escapeHtml(file.content || 'No preview available')}</pre>`;
+      }
+
+      el.previewModal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeModal() {
+      el.previewModal.classList.add('hidden');
+      state.activeModalFile = null;
+    }
+
+    function downloadActiveFile() {
+      const file = state.activeModalFile;
+      if (!file) return;
+      let blob;
+      if (file.realFile) {
+        blob = file.realFile;
+      } else {
+        blob = new Blob([file.content || `File: ${file.name}\nPath: ${file.path}`], { type: 'text/plain;charset=utf-8' });
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`${file.name} ડાઉનલોડ થયું!`);
+    }
+
+    // =========================================================================
+    // 9. WEB SPEECH API VOICE RECOGNITION
+    // =========================================================================
+    function startVoiceRecognition() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        setStatus('આ બ્રાઉઝરમાં માઇક સપોર્ટ નથી — નીચેના ઉદાહરણ પર ટેપ કરો', 'error');
+        showToast('માઇક સપોર્ટ ઉપલબ્ધ નથી, નીચેના બટનો વાપરો');
+        return;
+      }
+
+      if (state.isListening && state.recognition) {
+        state.recognition.stop();
+        return;
+      }
+
+      try {
+        const rec = new SpeechRec();
+        rec.lang = el.langSelect.value || 'gu-IN';
+        rec.interimResults = true;
+        rec.continuous = false;
+        rec.maxAlternatives = 1;
+        state.recognition = rec;
+
+        rec.onstart = () => {
+          state.isListening = true;
+          el.micBtn.classList.add('mic-active');
+          el.termuxBar.classList.add('listening');
+          setStatus('સાંભળી રહ્યું છે... તમારી ફાઇલનું નામ બોલો', 'listening');
+        };
+
+        rec.onresult = (event) => {
+          let transcript = '';
+          let isFinal = false;
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+            if (event.results[i].isFinal) isFinal = true;
+          }
+          setStatus(`તમે બોલ્યા: "${transcript.trim()}"`, isFinal ? 'working' : 'listening');
+          if (isFinal && transcript.trim()) {
+            const generatedCmd = speechToTermuxCommand(transcript.trim());
+            typeCommandIntoBar(generatedCmd);
+          }
+        };
+
+        rec.onerror = (event) => {
+          state.isListening = false;
+          el.micBtn.classList.remove('mic-active');
+          el.termuxBar.classList.remove('listening');
+          if (event.error === 'not-allowed') {
+            setStatus('માઇક પરવાનગી નથી — બ્રાઉઝરમાં Allow કરો અથવા નીચે ટેપ કરો', 'error');
+          } else if (event.error === 'no-speech') {
+            setStatus('કોઈ અવાજ સંભળાયો નહીં — ફરી માઇક દબાવો', 'error');
+          } else {
+            setStatus(`માઇક ભૂલ (${event.error}) — ફરી પ્રયાસ કરો`, 'error');
+          }
+        };
+
+        rec.onend = () => {
+          state.isListening = false;
+          el.micBtn.classList.remove('mic-active');
+          el.termuxBar.classList.remove('listening');
+        };
+
+        rec.start();
+      } catch (_) {
+        setStatus('માઇક શરૂ થઈ શક્યું નહીં — નીચેના ઉદાહરણ પર ટેપ કરો', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 10. REAL LOCAL FOLDER MOUNTING (<input webkitdirectory>)
+    // =========================================================================
+    el.folderPicker.addEventListener('change', (e) => {
+      const picked = Array.from(e.target.files || []);
+      if (picked.length === 0) return;
+
+      const firstRel = picked[0].webkitRelativePath || picked[0].name;
+      const rootName = firstRel.includes('/') ? firstRel.split('/')[0] : 'LocalFolder';
+
+      const mapped = picked.map((f, idx) => {
+        const rel = f.webkitRelativePath || f.name;
+        const parts = rel.split('/');
+        const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : rootName;
+        const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
+        const daysAgo = Math.max(0, Math.floor((Date.now() - f.lastModified) / (1000 * 60 * 60 * 24)));
+        const dateStr = new Date(f.lastModified).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        return {
+          id: 'real_' + idx,
+          name: f.name,
+          folder: folder,
+          path: `~/storage/shared/${rel}`,
+          ext,
+          sizeBytes: f.size,
+          modifiedDaysAgo: daysAgo,
+          modifiedLabel: dateStr,
+          realFile: f
+        };
+      });
+
+      state.files = mapped;
+      state.isRealFolder = true;
+      state.rootFolderName = `~/storage/shared/${rootName}`;
+      state.activeFolderFilter = 'ALL';
+      el.storageBadge.textContent = `${rootName} (${mapped.length} ફાઇલ્સ)`;
+      el.mountBtnLabel.textContent = 'ફોલ્ડર બદલો';
+      el.resetFsBtn.classList.remove('hidden');
+
+      renderAllFiles();
+      setStatus(`"${rootName}" ફોલ્ડર જોડાઈ ગયું (${mapped.length} ફાઇલ્સ) — હવે માઇકથી શોધો!`, 'ready');
+      showToast(`${mapped.length} અસલી ફાઇલ્સ લોડ થઈ ગઈ!`);
+    });
+
+    el.resetFsBtn.addEventListener('click', () => {
+      state.files = [...DEMO_FILES];
+      state.isRealFolder = false;
+      state.rootFolderName = '~/storage/shared';
+      state.activeFolderFilter = 'ALL';
+      el.storageBadge.textContent = '~/storage/shared (Demo)';
+      el.mountBtnLabel.textContent = 'ફોલ્ડર જોડો';
+      el.resetFsBtn.classList.add('hidden');
+      el.folderPicker.value = '';
+      renderAllFiles();
+      showToast('ડેમો ફાઇલ મેનેજર ફરી ચાલુ થયું');
+    });
+
+    // =========================================================================
+    // 11. EVENT LISTENERS
+    // =========================================================================
+    function updateClearBtn() {
+      el.clearInputBtn.classList.toggle('hidden', !el.commandInput.value);
+    }
+
+    el.commandInput.addEventListener('input', updateClearBtn);
+    el.commandInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        executeTermuxCommand(el.commandInput.value);
+      }
+    });
+
+    el.clearInputBtn.addEventListener('click', () => {
+      clearInterval(state.typingTimer);
+      el.commandInput.value = '';
+      updateClearBtn();
+      el.commandInput.focus();
+    });
+
+    el.micBtn.addEventListener('click', startVoiceRecognition);
+    el.okBtn.addEventListener('click', () => executeTermuxCommand(el.commandInput.value));
+
+    el.copyCmdBtn.addEventListener('click', () => {
+      const cmd = el.commandInput.value.trim();
+      if (!cmd) {
+        showToast('કોપી કરવા માટે પહેલા કમાન્ડ બનાવો');
+        return;
+      }
+      copyText(cmd, 'Termux કમાન્ડ કોપી થયો!');
+    });
+
+    // Quick voice example chips
+    document.querySelectorAll('.quick-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const phrase = btn.getAttribute('data-voice') || '';
+        setStatus(`તમે બોલ્યા: "${phrase}"`, 'working');
+        const cmd = speechToTermuxCommand(phrase);
+        typeCommandIntoBar(cmd);
+      });
+    });
+
+    // Tabs
+    el.tabResults.addEventListener('click', () => switchTab('results'));
+    el.tabTerminal.addEventListener('click', () => switchTab('terminal'));
+    el.tabAllFiles.addEventListener('click', () => switchTab('all'));
+
+    el.clearTermBtn.addEventListener('click', () => {
+      el.terminalLog.innerHTML = '';
+      showToast('ટર્મિનલ લોગ સાફ થયો');
+    });
+
+    el.clearHistoryBtn.addEventListener('click', () => {
+      state.history = [];
+      try { localStorage.removeItem('termux_voice_history'); } catch (_) {}
+      renderHistory();
+    });
+
+    // Modal listeners
+    el.closeModalBtn.addEventListener('click', closeModal);
+    el.previewModal.addEventListener('click', (e) => {
+      if (e.target === el.previewModal) closeModal();
+    });
+    el.modalCopyOpenCmdBtn.addEventListener('click', () => {
+      if (!state.activeModalFile) return;
+      copyText(`termux-open "${state.activeModalFile.path}"`, 'termux-open કમાન્ડ કોપી થયો!');
+    });
+    el.modalDownloadBtn.addEventListener('click', downloadActiveFile);
+
+    // =========================================================================
+    // 12. INITIALIZATION
+    // =========================================================================
+    function init() {
+      renderResults([]);
+      renderAllFiles();
+      renderHistory();
+      appendTerminalLog(
+        'echo "Termux Voice Finder Ready"',
+        'Termux Voice Finder Ready\nType a command or tap the Mic button to generate Termux commands.',
+        false
+      );
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 13. PWA MANIFEST, SERVICE WORKER & INSTALL PROMPT HANDLER
+    // =========================================================================
+    let deferredInstallPrompt = null;
+
+    function setupPwa() {
+      // Inject dynamic Web App Manifest if no external manifest link exists
+      if (!document.querySelector('link[rel="manifest"]')) {
+        try {
+          const iconSvg = "data:image/svg+xml," + encodeURIComponent(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='#000000'/><rect x='24' y='24' width='464' height='464' rx='92' fill='none' stroke='#22c55e' stroke-width='20'/><text x='86' y='310' fill='#22c55e' font-family='monospace' font-size='210' font-weight='bold'>&gt;_</text></svg>"
+          );
+          const manifestObj = {
+            name: 'Termux Voice Bar',
+            short_name: 'Termux Voice',
+            description: 'માઇકથી બોલો, Termux કમાન્ડ બનાવો અને ફાઇલ ગોતો',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#070a0d',
+            theme_color: '#000000',
+            orientation: 'portrait',
+            icons: [
+              { src: iconSvg, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+              { src: iconSvg, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+            ]
+          };
+          const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+          const link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = URL.createObjectURL(blob);
+          document.head.appendChild(link);
+        } catch (_) {}
+      }
+
+      // Register sw.js only when hosted on https (GitHub Pages / Vercel) or real origin
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        el.pwaNativeInstallBox.classList.remove('hidden');
+        el.installBtnText.textContent = 'Install App';
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        el.pwaNativeInstallBox.classList.add('hidden');
+        el.installModal.classList.add('hidden');
+        showToast('Termux Voice App Home Screen પર ઇન્સ્ટોલ થઈ ગયું!');
+      });
+    }
+
+    async function handleInstallClick() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try {
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            showToast('App ઇન્સ્ટોલ થઈ રહ્યું છે...');
+          }
+        } catch (_) {}
+        deferredInstallPrompt = null;
+        return;
+      }
+      el.installModal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    el.installPwaBtn.addEventListener('click', handleInstallClick);
+    el.triggerNativeInstallBtn.addEventListener('click', handleInstallClick);
+    el.closeInstallModalBtn.addEventListener('click', () => el.installModal.classList.add('hidden'));
+    el.okInstallModalBtn.addEventListener('click', () => el.installModal.classList.add('hidden'));
+    el.installModal.addEventListener('click', (e) => {
+      if (e.target === el.installModal) el.installModal.classList.add('hidden');
+    });
+
+    init();
+    setupPwa();
+  </script>
+</body>
+</html>

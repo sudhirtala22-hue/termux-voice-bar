@@ -1,0 +1,19 @@
+{
+  "name": "Termux Voice Bar",
+  "short_name": "Termux Voice",
+  "description": "માઇકથી બોલો, Termux કમાન્ડ બનાવો અને ફાઇલ ગોતો",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#070a0d",
+  "theme_color": "#000000",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

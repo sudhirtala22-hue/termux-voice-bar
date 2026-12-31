@@ -141,6 +141,13 @@
           <span id="installBtnText">Install App</span>
         </button>
 
+        <!-- Android-safe multi-file picker -->
+        <label for="multiFilePicker" class="inline-flex items-center gap-1.5 bg-[#10151c] hover:bg-[#17202b] active:scale-95 text-xs font-medium text-sky-300 border border-sky-500/35 rounded-lg px-2.5 py-1.5 cursor-pointer transition">
+          <i data-lucide="file-plus-2" class="w-3.5 h-3.5"></i>
+          <span id="filesBtnLabel">ફાઇલો જોડો</span>
+        </label>
+        <input id="multiFilePicker" type="file" multiple class="hidden" />
+
         <!-- Mount real folder button -->
         <label for="folderPicker" class="inline-flex items-center gap-1.5 bg-[#10151c] hover:bg-[#17202b] active:scale-95 text-xs font-medium text-emerald-300 border border-emerald-500/35 rounded-lg px-2.5 py-1.5 cursor-pointer transition">
           <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
@@ -209,6 +216,15 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="autoRunToggle"
+            type="button"
+            aria-pressed="false"
+            class="inline-flex items-center gap-1 text-slate-400 hover:text-emerald-300 bg-[#10151c] border border-slate-800 px-2.5 py-1 rounded-lg transition"
+          >
+            <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+            <span id="autoRunLabel">Auto-OK: OFF</span>
+          </button>
           <button
             id="copyCmdBtn"
             type="button"
@@ -578,7 +594,8 @@
       isListening: false,
       recognition: null,
       typingTimer: null,
-      activeModalFile: null
+      activeModalFile: null,
+      autoRunAfterVoice: false
     };
 
     try {
@@ -596,6 +613,10 @@
       micBtn: document.getElementById('micBtn'),
       okBtn: document.getElementById('okBtn'),
       langSelect: document.getElementById('langSelect'),
+      multiFilePicker: document.getElementById('multiFilePicker'),
+      filesBtnLabel: document.getElementById('filesBtnLabel'),
+      autoRunToggle: document.getElementById('autoRunToggle'),
+      autoRunLabel: document.getElementById('autoRunLabel'),
       folderPicker: document.getElementById('folderPicker'),
       mountBtnLabel: document.getElementById('mountBtnLabel'),
       resetFsBtn: document.getElementById('resetFsBtn'),
@@ -725,12 +746,16 @@
     // =========================================================================
     const GUJ_KEYWORD_MAP = {
       'રિઝ્યુમ': 'resume',
+      'રિઝ્યૂમ': 'resume',
       'બાયોડેટા': 'resume',
       'આધાર': 'aadhaar',
       'આધારકાર્ડ': 'aadhaar',
+      'પાનકાર્ડ': 'pan',
       'બિલ': 'bill',
       'બિલની': 'bill',
+      'બિલો': 'bill',
       'ઇન્વોઇસ': 'invoice',
+      'રસીદ': 'receipt',
       'નોટ્સ': 'notes',
       'નોટ': 'notes',
       'બેકઅપ': 'backup',
@@ -740,23 +765,79 @@
       'શોપ': 'shop',
       'પ્રોજેક્ટ': 'project',
       'એજન્ટ': 'agent',
-      'ડેમો': 'demo'
+      'ડેમો': 'demo',
+      'વોટ્સએપ': 'whatsapp',
+      'વ્હોટ્સએપ': 'whatsapp',
+      'ડાઉનલોડ': 'download',
+      'કેમેરા': 'camera',
+      'દસ્તાવેજ': 'doc'
     };
 
+    // Gujarati script -> Latin phonetic transliterator so Gujarati spoken names find English filenames
+    function transliterateGujarati(str) {
+      const vowels = {
+        'અ':'a','આ':'a','ઇ':'i','ઈ':'i','ઉ':'u','ઊ':'u','ઋ':'ri',
+        'એ':'e','ઐ':'ai','ઓ':'o','ઔ':'au','ઍ':'e','ઑ':'o'
+      };
+      const consonants = {
+        'ક':'k','ખ':'kh','ગ':'g','ઘ':'gh','ઙ':'ng',
+        'ચ':'ch','છ':'chh','જ':'j','ઝ':'jh','ઞ':'ny',
+        'ટ':'t','ઠ':'th','ડ':'d','ઢ':'dh','ણ':'n',
+        'ત':'t','થ':'th','દ':'d','ધ':'dh','ન':'n',
+        'પ':'p','ફ':'f','બ':'b','ભ':'bh','મ':'m',
+        'ય':'y','ર':'r','લ':'l','ળ':'l','વ':'v',
+        'શ':'sh','ષ':'sh','સ':'s','હ':'h'
+      };
+      const matras = {
+        'ા':'a','િ':'i','ી':'i','ુ':'u','ૂ':'u','ૃ':'ri',
+        'ે':'e','ૈ':'ai','ો':'o','ૌ':'au','ૅ':'e','ૉ':'o','્':''
+      };
+      const signs = { 'ં':'n','ઃ':'h','ઁ':'n' };
+      let out = '';
+      const chars = Array.from(str);
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const next = chars[i + 1];
+        if (vowels[ch]) {
+          out += vowels[ch];
+        } else if (consonants[ch]) {
+          out += consonants[ch];
+          if (next && (matras[next] !== undefined)) {
+            out += matras[next];
+            i++;
+          } else if (next && consonants[next]) {
+            out += 'a';
+          }
+        } else if (signs[ch]) {
+          out += signs[ch];
+        } else if (matras[ch] !== undefined) {
+          out += matras[ch];
+        } else {
+          out += ch;
+        }
+      }
+      return out.toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    }
+
     const STOP_WORDS = new Set([
-      // Gujarati filler words
       'ફાઇલ', 'ફાઈલ', 'ફાઇલો', 'ફાઈલો', 'મેનેજરમાંથી', 'મેનેજર', 'માંથી', 'માથી', 'અંદરથી',
-      'આવડી', 'આ', 'એ', 'તે', 'ગોતીને', 'ગોતી', 'ગોતો', 'શોધીને', 'શોધો', 'આપો', 'બતાવો',
-      'કાઢીને', 'કાઢો', 'મને', 'મારી', 'મારા', 'મારું', 'બધી', 'બધા', 'ના', 'ની', 'નું', 'નો',
-      'ને', 'ખોલો', 'કરો', 'છે', 'હોય', 'એક', 'કોઈ', 'ફોલ્ડર', 'ફોલ્ડરમાં', 'મા', 'માં', 'પર',
-      // Hindi filler words
+      'આવડી', 'આ', 'એ', 'તે', 'ગોતીને', 'ગોતી', 'ગોતો', 'શોધીને', 'શોધી', 'શોધો', 'આપો', 'આપ',
+      'બતાવો', 'બતાવ', 'કાઢીને', 'કાઢો', 'કાઢ', 'મને', 'મારી', 'મારા', 'મારું', 'બધી', 'બધા',
+      'ના', 'ની', 'નું', 'નો', 'ને', 'ખોલો', 'ખોલ', 'કરો', 'કર', 'છે', 'હોય', 'એક', 'કોઈ',
+      'ફોલ્ડર', 'ફોલ્ડરમાં', 'મા', 'માં', 'પર', 'વાળી', 'વાળું', 'વાળો', 'નામની', 'નામનું', 'નામનો',
       'फाइल', 'फाइल्स', 'मैनेजर', 'से', 'में', 'खोजो', 'ढूंढो', 'दिखाओ', 'दो', 'मुझे', 'मेरी', 'सभी', 'खोलो', 'वाली', 'का', 'की', 'के',
-      // English filler words
       'find', 'search', 'get', 'show', 'open', 'file', 'files', 'from', 'in', 'the', 'my', 'all', 'manager', 'folder', 'please', 'give', 'me', 'locate', 'list'
     ]);
 
+    function isAlreadyTermuxCommand(text) {
+      return /^(find|ls|cat|df|pwd|clear|help|grep|du|stat|echo|termux-open)/i.test((text || '').trim());
+    }
+
     function speechToTermuxCommand(transcript) {
       const raw = (transcript || '').trim();
+      if (!raw) return `ls -lh ${state.rootFolderName}`;
+      if (isAlreadyTermuxCommand(raw)) return raw;
+
       const lower = raw.toLowerCase();
       const base = state.rootFolderName;
 
@@ -783,7 +864,7 @@
       // 5. Detect target subfolder if mentioned
       let targetDir = base;
       let folderMentioned = false;
-      if (lower.includes('whatsapp') || lower.includes('વોટ્સએપ') || lower.includes('વ્હોટ્સએપ') || lower.includes('व्हाट्सएप')) {
+      if (lower.includes('whatsapp') || lower.includes('વોટ્સએપ') || lower.includes('વ્હોટ્સએપ') || lower.includes('વાટ્સએપ') || lower.includes('व्हाट्सएप')) {
         targetDir = `${base}/WhatsApp`;
         folderMentioned = true;
       } else if (lower.includes('download') || lower.includes('ડાઉનલોડ') || lower.includes('डाउनलोड')) {
@@ -804,42 +885,32 @@
       }
 
       // 6. File-type specific commands
-      if (lower.includes('pdf') || lower.includes('પીડીએફ') || lower.includes('પી.ડી.એફ')) {
+      if (lower.includes('pdf') || lower.includes('પીડીએફ') || lower.includes('પી ડી એફ') || lower.includes('પી.ડી.એફ')) {
         return `find ${targetDir} -type f -iname "*.pdf" 2>/dev/null`;
       }
-      if (lower.includes('ફોટા') || lower.includes('ફોટો') || lower.includes('photo') || lower.includes('image') || lower.includes('picture') || lower.includes('jpg') || lower.includes('png') || lower.includes('फोटो')) {
-        return `find ${targetDir} -type f \\( -iname "*.jpg" -o -iname "*.png" \\) 2>/dev/null`;
+      if (lower.includes('ફોટા') || lower.includes('ફોટો') || lower.includes('ઇમેજ') || lower.includes('પિક્ચર') || lower.includes('photo') || lower.includes('image') || lower.includes('picture') || lower.includes('jpg') || lower.includes('png') || lower.includes('फोटो')) {
+        return `find ${targetDir} -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \) 2>/dev/null`;
       }
-      if (lower.includes('વિડિયો') || lower.includes('વીડિયો') || lower.includes('video') || lower.includes('mp4') || lower.includes('वीडियो')) {
-        return `find ${targetDir} -type f -iname "*.mp4" 2>/dev/null`;
+      if (lower.includes('વિડિયો') || lower.includes('વીડિયો') || lower.includes('વિડીયો') || lower.includes('video') || lower.includes('mp4') || lower.includes('वीडियो')) {
+        return `find ${targetDir} -type f \( -iname "*.mp4" -o -iname "*.mkv" \) 2>/dev/null`;
       }
-      if (lower.includes('ગીત') || lower.includes('ઓડિયો') || lower.includes('mp3') || lower.includes('song') || lower.includes('audio') || lower.includes('ભજન')) {
-        return `find ${targetDir} -type f -iname "*.mp3" 2>/dev/null`;
+      if (lower.includes('ગીત') || lower.includes('ઓડિયો') || lower.includes('સંગીત') || lower.includes('mp3') || lower.includes('song') || lower.includes('audio') || lower.includes('ભજન')) {
+        return `find ${targetDir} -type f \( -iname "*.mp3" -o -iname "*.m4a" -o -iname "*.wav" \) 2>/dev/null`;
       }
       if (lower.includes('python') || lower.includes('પાયથોન') || lower.includes('કોડ') || lower.includes('code') || lower.includes('.py')) {
-        return `find ${targetDir} -type f \\( -iname "*.py" -o -iname "*.html" \\) 2>/dev/null`;
+        return `find ${targetDir} -type f \( -iname "*.py" -o -iname "*.html" -o -iname "*.js" \) 2>/dev/null`;
       }
-      if (lower.includes('excel') || lower.includes('એક્સેલ') || lower.includes('xlsx') || lower.includes('sheet')) {
-        return `find ${targetDir} -type f -iname "*.xlsx" 2>/dev/null`;
+      if (lower.includes('excel') || lower.includes('એક્સેલ') || lower.includes('xlsx') || lower.includes('sheet') || lower.includes('શીટ')) {
+        return `find ${targetDir} -type f \( -iname "*.xlsx" -o -iname "*.xls" -o -iname "*.csv" \) 2>/dev/null`;
       }
       if (lower.includes('zip') || lower.includes('ઝિપ') || lower.includes('backup') || lower.includes('બેકઅપ')) {
         return `find ${targetDir} -type f -iname "*.zip" 2>/dev/null`;
       }
-      if (lower.includes('txt') || lower.includes('નોટ્સ') || lower.includes('notes') || lower.includes('text')) {
+      if (lower.includes('txt') || lower.includes('નોટ્સ') || lower.includes('નોટ') || lower.includes('notes') || lower.includes('text')) {
         return `find ${targetDir} -type f -iname "*.txt" 2>/dev/null`;
       }
 
-      // 7. Folder browse (if folder named and no specific search keyword)
-      if (folderMentioned && (lower.includes('ખોલો') || lower.includes('બતાવો') || lower.includes('open') || lower.includes('list') || lower.includes('ફોલ્ડર'))) {
-        return `ls -lh ${targetDir}`;
-      }
-
-      // 8. List all files
-      if (lower.includes('બધી ફાઇલ') || lower.includes('બધી ફાઈલ') || lower.includes('list all') || lower.includes('all files')) {
-        return `ls -lh ${targetDir}`;
-      }
-
-      // 9. Keyword extraction for specific filename search
+      // 7. Keyword extraction for specific filename search
       const tokens = raw
         .replace(/[.,?!'"()\[\]{}]/g, ' ')
         .split(/\s+/)
@@ -854,9 +925,14 @@
         } else if (GUJ_KEYWORD_MAP[tl]) {
           meaningful.push(GUJ_KEYWORD_MAP[tl]);
         } else if (!STOP_WORDS.has(tok) && !STOP_WORDS.has(tl) && tok.length > 1) {
-          // Skip folder names already captured
           if (['whatsapp', 'download', 'documents', 'camera', 'dcim', 'music', 'projects'].includes(tl)) continue;
-          meaningful.push(tl);
+          // If Gujarati script, transliterate to English phonetic keyword too
+          if (/[\u0A80-\u0AFF]/.test(tok)) {
+            const lat = transliterateGujarati(tok);
+            if (lat && lat.length >= 2) meaningful.push(lat);
+          } else {
+            meaningful.push(tl);
+          }
         }
       }
 
@@ -865,44 +941,57 @@
         return `find ${targetDir} -iname "*${query}*" 2>/dev/null`;
       }
 
-      if (folderMentioned) {
+      // 8. Folder browse or list all files
+      if (folderMentioned || lower.includes('બધી') || lower.includes('all')) {
         return `ls -lh ${targetDir}`;
       }
 
-      // Fallback: search using full cleaned string
-      const fallbackWord = raw.split(/\s+/)[0] || '';
+      const fallbackWord = transliterateGujarati(raw.split(/\s+/)[0] || '') || raw.split(/\s+/)[0] || '';
       return fallbackWord
         ? `find ${base} -iname "*${fallbackWord}*" 2>/dev/null`
         : `ls -lh ${base}`;
     }
 
     // Typewriter animation onto the black Termux command bar
-    function typeCommandIntoBar(cmd) {
+    function typeCommandIntoBar(cmd, autoExecute = false) {
       clearInterval(state.typingTimer);
       el.commandInput.value = '';
       updateClearBtn();
       let idx = 0;
       state.typingTimer = setInterval(() => {
-        idx++;
+        idx += 2;
         el.commandInput.value = cmd.slice(0, idx);
         updateClearBtn();
         if (idx >= cmd.length) {
+          el.commandInput.value = cmd;
           clearInterval(state.typingTimer);
           el.commandInput.focus();
-          setStatus('કમાન્ડ તૈયાર છે — હવે OK દબાવો!', 'ready');
+          if (autoExecute || state.autoRunAfterVoice) {
+            executeTermuxCommand(cmd);
+          } else {
+            setStatus('કમાન્ડ તૈયાર છે — હવે OK દબાવો!', 'ready');
+          }
         }
-      }, 16);
+      }, 14);
     }
 
     // =========================================================================
     // 6. TERMUX COMMAND EXECUTION ENGINE (RUNS ON "OK")
     // =========================================================================
     function executeTermuxCommand(rawCmd) {
-      const cmd = (rawCmd || '').trim();
+      let cmd = (rawCmd || '').trim();
       if (!cmd) {
         setStatus('પહેલા માઇકથી બોલો અથવા કમાન્ડ લખો', 'error');
         showToast('કમાન્ડ ખાલી છે!');
         return;
+      }
+
+      // If user dictated via Gboard or typed natural Gujarati/English directly in the bar, convert to Termux command first!
+      if (!isAlreadyTermuxCommand(cmd)) {
+        const converted = speechToTermuxCommand(cmd);
+        cmd = converted;
+        el.commandInput.value = cmd;
+        updateClearBtn();
       }
 
       const startTime = performance.now();
@@ -1280,18 +1369,19 @@
     }
 
     // =========================================================================
-    // 9. WEB SPEECH API VOICE RECOGNITION
+    // 9. WEB SPEECH API VOICE RECOGNITION (ANDROID CHROME + PWA FIXED)
     // =========================================================================
     function startVoiceRecognition() {
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
-        setStatus('આ બ્રાઉઝરમાં માઇક સપોર્ટ નથી — નીચેના ઉદાહરણ પર ટેપ કરો', 'error');
-        showToast('માઇક સપોર્ટ ઉપલબ્ધ નથી, નીચેના બટનો વાપરો');
+        setStatus('આ બ્રાઉઝરમાં માઇક સપોર્ટ નથી — કીબોર્ડ માઇકથી બ્લેક પટ્ટીમાં બોલી OK દબાવો', 'error');
+        showToast('બ્રાઉઝર માઇક ઉપલબ્ધ નથી — કીબોર્ડ માઇક વાપરો');
+        el.commandInput.focus();
         return;
       }
 
       if (state.isListening && state.recognition) {
-        state.recognition.stop();
+        try { state.recognition.stop(); } catch (_) {}
         return;
       }
 
@@ -1303,24 +1393,43 @@
         rec.maxAlternatives = 1;
         state.recognition = rec;
 
+        let latestTranscript = '';
+        let committed = false;
+
+        function commitTranscript(text) {
+          const clean = (text || '').trim();
+          if (!clean || committed) return;
+          committed = true;
+          setStatus(`તમે બોલ્યા: "${clean}"`, 'working');
+          const generatedCmd = speechToTermuxCommand(clean);
+          typeCommandIntoBar(generatedCmd, state.autoRunAfterVoice);
+        }
+
         rec.onstart = () => {
           state.isListening = true;
+          latestTranscript = '';
+          committed = false;
           el.micBtn.classList.add('mic-active');
           el.termuxBar.classList.add('listening');
           setStatus('સાંભળી રહ્યું છે... તમારી ફાઇલનું નામ બોલો', 'listening');
         };
 
         rec.onresult = (event) => {
-          let transcript = '';
-          let isFinal = false;
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            transcript += event.results[i][0].transcript;
-            if (event.results[i].isFinal) isFinal = true;
+          let combined = '';
+          let hasFinal = false;
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            if (res && res[0] && res[0].transcript) {
+              combined += res[0].transcript + ' ';
+            }
+            if (res && res.isFinal) hasFinal = true;
           }
-          setStatus(`તમે બોલ્યા: "${transcript.trim()}"`, isFinal ? 'working' : 'listening');
-          if (isFinal && transcript.trim()) {
-            const generatedCmd = speechToTermuxCommand(transcript.trim());
-            typeCommandIntoBar(generatedCmd);
+          latestTranscript = combined.trim();
+          if (latestTranscript) {
+            setStatus(`તમે બોલ્યા: "${latestTranscript}"`, hasFinal ? 'working' : 'listening');
+          }
+          if (hasFinal && latestTranscript) {
+            commitTranscript(latestTranscript);
           }
         };
 
@@ -1328,12 +1437,16 @@
           state.isListening = false;
           el.micBtn.classList.remove('mic-active');
           el.termuxBar.classList.remove('listening');
-          if (event.error === 'not-allowed') {
-            setStatus('માઇક પરવાનગી નથી — બ્રાઉઝરમાં Allow કરો અથવા નીચે ટેપ કરો', 'error');
+          if (latestTranscript && !committed) {
+            commitTranscript(latestTranscript);
+            return;
+          }
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            setStatus('માઇક પરવાનગી બંધ છે — Chrome Settings માં Allow કરો અથવા કીબોર્ડ માઇક વાપરો', 'error');
           } else if (event.error === 'no-speech') {
-            setStatus('કોઈ અવાજ સંભળાયો નહીં — ફરી માઇક દબાવો', 'error');
+            setStatus('અવાજ સંભળાયો નહીં — ફરી માઇક દબાવો', 'error');
           } else {
-            setStatus(`માઇક ભૂલ (${event.error}) — ફરી પ્રયાસ કરો`, 'error');
+            setStatus(`માઇક ભૂલ (${event.error}) — કીબોર્ડ માઇકથી સીધું લખી OK દબાવો`, 'error');
           }
         };
 
@@ -1341,17 +1454,70 @@
           state.isListening = false;
           el.micBtn.classList.remove('mic-active');
           el.termuxBar.classList.remove('listening');
+          // Android Chrome PWA fix: often ends without setting isFinal=true
+          if (latestTranscript && !committed) {
+            commitTranscript(latestTranscript);
+          }
         };
 
         rec.start();
       } catch (_) {
-        setStatus('માઇક શરૂ થઈ શક્યું નહીં — નીચેના ઉદાહરણ પર ટેપ કરો', 'error');
+        setStatus('માઇક શરૂ થઈ શક્યું નહીં — કીબોર્ડ માઇકથી બ્લેક પટ્ટીમાં બોલો', 'error');
       }
     }
 
     // =========================================================================
     // 10. REAL LOCAL FOLDER MOUNTING (<input webkitdirectory>)
     // =========================================================================
+    function loadRealFilesList(picked, labelName) {
+      if (!picked || picked.length === 0) return;
+      const mapped = picked.map((f, idx) => {
+        const rel = f.webkitRelativePath || f.name;
+        const parts = rel.split('/');
+        const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : labelName;
+        const ext = f.name.includes('.') ? f.name.split('.').pop().toLowerCase() : '';
+        const daysAgo = Math.max(0, Math.floor((Date.now() - f.lastModified) / (1000 * 60 * 60 * 24)));
+        const dateStr = new Date(f.lastModified).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        return {
+          id: 'real_' + idx,
+          name: f.name,
+          folder: folder,
+          path: `~/storage/shared/${rel}`,
+          ext,
+          sizeBytes: f.size,
+          modifiedDaysAgo: daysAgo,
+          modifiedLabel: dateStr,
+          realFile: f
+        };
+      });
+
+      state.files = mapped;
+      state.isRealFolder = true;
+      state.rootFolderName = `~/storage/shared`;
+      state.activeFolderFilter = 'ALL';
+      el.storageBadge.textContent = `${labelName} (${mapped.length} ફાઇલ્સ)`;
+      el.resetFsBtn.classList.remove('hidden');
+
+      renderAllFiles();
+      setStatus(`${mapped.length} અસલી ફાઇલ્સ જોડાઈ ગઈ — હવે માઇકથી શોધો!`, 'ready');
+      showToast(`${mapped.length} અસલી ફાઇલ્સ લોડ થઈ ગઈ!`);
+    }
+
+    el.multiFilePicker.addEventListener('change', (e) => {
+      const picked = Array.from(e.target.files || []);
+      loadRealFilesList(picked, 'PhoneFiles');
+    });
+
+    el.autoRunToggle.addEventListener('click', () => {
+      state.autoRunAfterVoice = !state.autoRunAfterVoice;
+      el.autoRunToggle.setAttribute('aria-pressed', String(state.autoRunAfterVoice));
+      el.autoRunLabel.textContent = state.autoRunAfterVoice ? 'Auto-OK: ON' : 'Auto-OK: OFF';
+      el.autoRunToggle.className = state.autoRunAfterVoice
+        ? 'inline-flex items-center gap-1 text-emerald-300 bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1 rounded-lg transition'
+        : 'inline-flex items-center gap-1 text-slate-400 hover:text-emerald-300 bg-[#10151c] border border-slate-800 px-2.5 py-1 rounded-lg transition';
+      showToast(state.autoRunAfterVoice ? 'બોલતા જ આપોઆપ ફાઇલ શોધાશે' : 'બોલ્યા પછી OK દબાવવાનું રહેશે');
+    });
+
     el.folderPicker.addEventListener('change', (e) => {
       const picked = Array.from(e.target.files || []);
       if (picked.length === 0) return;
@@ -1569,8 +1735,117 @@
       if (e.target === el.installModal) el.installModal.classList.add('hidden');
     });
 
+    // Live Termux Bridge Auto-Detection (active when run via `python server.py` in Termux)
+    let termuxLiveMode = false;
+    async function detectTermuxServer() {
+      if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+      try {
+        const res = await fetch('./api/ping', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.ok && data.mode === 'termux-live') {
+          termuxLiveMode = true;
+          state.rootFolderName = data.base || '~/storage/shared';
+          el.storageBadge.textContent = 'LIVE Termux Storage';
+          el.storageBadge.classList.add('text-emerald-300', 'border-emerald-500/40');
+          setStatus('LIVE Termux જોડાયેલું છે • માઇકથી અસલી ફાઇલ શોધો!', 'ready');
+        }
+      } catch (_) {}
+    }
+
+    const _localExec = executeTermuxCommand;
+    executeTermuxCommand = async function(rawCmd) {
+      let cmd = (rawCmd || '').trim();
+      if (!cmd) return _localExec(rawCmd);
+      if (!isAlreadyTermuxCommand(cmd)) {
+        cmd = speechToTermuxCommand(cmd);
+        el.commandInput.value = cmd;
+        updateClearBtn();
+      }
+      if (!termuxLiveMode || cmd === 'clear' || cmd === 'help') {
+        return _localExec(cmd);
+      }
+      const startTime = performance.now();
+      addToHistory(cmd);
+      state.lastCommand = cmd;
+      setStatus('અસલી ફોન ફાઇલ મેનેજરમાં શોધી રહ્યું છે...', 'working');
+      try {
+        const res = await fetch('./api/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: cmd })
+        });
+        const data = await res.json();
+        const elapsed = Math.max(1, Math.round(performance.now() - startTime));
+        if (!data.ok) {
+          appendTerminalLog(cmd, data.error || 'Error', true);
+          setStatus(data.error || 'કમાન્ડમાં ભૂલ આવી', 'error');
+          return;
+        }
+        appendTerminalLog(cmd, data.stdout || '', (data.files || []).length === 0);
+        if (cmd.startsWith('df') || cmd === 'pwd') {
+          switchTab('terminal');
+          setStatus('ટર્મિનલ આઉટપુટ તૈયાર છે', 'ready');
+          return;
+        }
+        const matched = data.files || [];
+        state.lastResults = matched;
+        el.executedBanner.classList.remove('hidden');
+        el.executedCmdText.textContent = cmd;
+        el.execMetaText.textContent = `${matched.length} ફાઇલ • ${elapsed}ms (LIVE)`;
+        renderResults(matched);
+        switchTab('results');
+        setStatus(matched.length > 0 ? `${matched.length} અસલી ફાઇલ મળી ગઈ!` : 'કોઈ ફાઇલ મળી નથી', matched.length > 0 ? 'ready' : 'error');
+      } catch (_) {
+        _localExec(cmd);
+      }
+    };
+
+    const _localOpenPreview = openFilePreview;
+    openFilePreview = function(file) {
+      if (termuxLiveMode && file && file.serverPath) {
+        state.activeModalFile = file;
+        el.modalFileName.textContent = file.name;
+        el.modalFilePath.textContent = file.path;
+        el.modalFileMeta.textContent = `${formatBytes(file.sizeBytes)} • ${file.modifiedLabel || 'Phone File'}`;
+        const fileUrl = './api/file?path=' + encodeURIComponent(file.serverPath);
+        const e = (file.ext || '').toLowerCase();
+        if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(e)) {
+          el.modalBody.innerHTML = `<img src="${fileUrl}" alt="${escapeHtml(file.name)}" class="max-w-full h-auto rounded-xl border border-slate-800 mx-auto" />`;
+        } else {
+          el.modalBody.innerHTML = `
+            <div class="bg-black border border-slate-800 rounded-xl p-5 text-center flex flex-col items-center gap-3">
+              <i data-lucide="file-check" class="w-8 h-8 text-emerald-400"></i>
+              <p class="text-sm font-semibold text-white">${escapeHtml(file.name)}</p>
+              <a href="${fileUrl}" target="_blank" class="px-4 py-2 rounded-lg bg-emerald-500 text-black font-bold text-xs">બ્રાઉઝરમાં ખોલો</a>
+            </div>
+          `;
+        }
+        el.previewModal.classList.remove('hidden');
+        lucide.createIcons();
+        return;
+      }
+      _localOpenPreview(file);
+    };
+
+    const _localDownload = downloadActiveFile;
+    downloadActiveFile = function() {
+      const file = state.activeModalFile;
+      if (termuxLiveMode && file && file.serverPath) {
+        const a = document.createElement('a');
+        a.href = './api/file?path=' + encodeURIComponent(file.serverPath);
+        a.download = file.name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        return;
+      }
+      _localDownload();
+    };
+
     init();
     setupPwa();
+    detectTermuxServer();
   </script>
 </body>
 </html>
